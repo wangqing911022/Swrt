@@ -198,6 +198,10 @@ jobs:
         run: |
           make package/feeds/packages/libwebsockets/compile V=s -j1 > /tmp/lws.log 2>&1 || true
           tail -c 8000 /tmp/lws.log
+          echo "===== NPU firmware package log ====="
+          cat logs/package/airoha-en7581-mt7916-npu-firmware/compile.txt 2>/dev/null || true
+          make package/airoha-en7581-mt7916-npu-firmware/compile V=s -j1 > /tmp/npu.log 2>&1 || true
+          tail -c 8000 /tmp/npu.log
 
       - name: Pack sysupgrade images
         run: |
