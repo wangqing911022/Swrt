@@ -14,6 +14,7 @@ define Package/airoha-en7581-mt7916-npu-firmware
   TITLE:=Airoha AN7581 NPU firmware (MT7916 kite, ClankerNPU)
   DEPENDS:=@TARGET_airoha
   URL:=https://github.com/ClankerConstruction/ClankerNPU
+  CONFLICTS:=airoha-en7581-npu-firmware airoha-en7581-mt7996-npu-firmware
 endef
 
 define Package/airoha-en7581-mt7916-npu-firmware/description
@@ -22,12 +23,10 @@ define Package/airoha-en7581-mt7916-npu-firmware/description
   by the airoha_npu host driver.
 endef
 
-define Package/airoha-en7581-mt7916-npu-firmware/conflicts
-	airoha-en7581-npu-firmware
-	airoha-en7581-mt7996-npu-firmware
-endef
-
 define Build/Prepare
+	[ -f ./src/en7581_npu_rv32.bin ] || { echo "ClankerNPU firmware binaries missing (src/)"; false; }
+	$(INSTALL_DIR) $(PKG_BUILD_DIR)
+	$(CP) ./src/. $(PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
@@ -35,8 +34,9 @@ endef
 
 define Package/airoha-en7581-mt7916-npu-firmware/install
 	$(INSTALL_DIR) $(1)/lib/firmware/airoha
-	$(CP) $(CURDIR)/src/en7581_npu_rv32.bin $(1)/lib/firmware/airoha/
-	$(CP) $(CURDIR)/src/en7581_npu_data.bin $(1)/lib/firmware/airoha/
+	$(CP) $(PKG_BUILD_DIR)/en7581_npu_rv32.bin \
+	      $(PKG_BUILD_DIR)/en7581_npu_data.bin \
+	      $(1)/lib/firmware/airoha
 endef
 
 $(eval $(call BuildPackage,airoha-en7581-mt7916-npu-firmware))
