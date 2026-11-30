@@ -1,0 +1,42 @@
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=airoha-en7581-mt7916-npu-firmware
+PKG_VERSION:=clanker
+PKG_RELEASE:=1
+
+PKG_MAINTAINER:=ClankerNPU
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/airoha-en7581-mt7916-npu-firmware
+  SECTION:=firmware
+  CATEGORY:=Firmware
+  TITLE:=Airoha AN7581 NPU firmware (MT7916 kite, ClankerNPU)
+  DEPENDS:=@TARGET_airoha
+  URL:=https://github.com/ClankerConstruction/ClankerNPU
+endef
+
+define Package/airoha-en7581-mt7916-npu-firmware/description
+  Open-source Airoha AN7581 NPU firmware built from ClankerNPU for the
+  MT7916 (kite) WiFi datapath. Installs the two firmware blobs requested
+  by the airoha_npu host driver.
+endef
+
+define Package/airoha-en7581-mt7916-npu-firmware/conflicts
+	airoha-en7581-npu-firmware
+	airoha-en7581-mt7996-npu-firmware
+endef
+
+define Build/Prepare
+endef
+
+define Build/Compile
+endef
+
+define Package/airoha-en7581-mt7916-npu-firmware/install
+	$(INSTALL_DIR) $(1)/lib/firmware/airoha
+	$(CP) $(CURDIR)/src/en7581_npu_rv32.bin $(1)/lib/firmware/airoha/
+	$(CP) $(CURDIR)/src/en7581_npu_data.bin $(1)/lib/firmware/airoha/
+endef
+
+$(eval $(call BuildPackage,airoha-en7581-mt7916-npu-firmware))
