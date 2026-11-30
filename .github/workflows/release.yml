@@ -128,6 +128,36 @@ jobs:
             openssl ec -in private-key.pem -pubout -out public-key.pem
           fi
 
+      - name: Build ClankerNPU MT7916 firmware
+        run: |
+          set -eu
+          # ClankerNPU is an open-source NPU firmware with MT7916 "kite"
+          # WiFi offload support; the stock AN7581 image is the MT7992
+          # (eagle) datapath and cannot offload this board's MT7916.
+          sed -i 's/airoha-en7581-npu-firmware//g' target/linux/airoha/an7581/target.mk
+
+          TC="$PWD/.clanker/toolchain"
+          if [ ! -x "$TC/bin/riscv-none-elf-gcc" ]; then
+            curl -fsSL -o /tmp/xpack.tar.gz \
+              https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v14.2.0-3/xpack-riscv-none-elf-gcc-14.2.0-3-linux-x64.tar.gz
+            mkdir -p "$TC"
+            tar -xf /tmp/xpack.tar.gz -C "$TC" --strip-components=1
+          fi
+          export PATH="$TC/bin:$PATH"
+
+          if [ ! -d .clanker/ClankerNPU/.git ]; then
+            git clone --depth 1 https://github.com/ClankerConstruction/ClankerNPU.git .clanker/ClankerNPU
+          fi
+          make -C .clanker/ClankerNPU \
+            CROSS=riscv-none-elf- SOC=AN7581 WIFI=MT7916 CLANKER=0 \
+            GITREV="$(git -C .clanker/ClankerNPU rev-parse --short HEAD)"
+
+          PKG=package/airoha-en7581-mt7916-npu-firmware
+          mkdir -p "$PKG/src"
+          cp .clanker/ClankerNPU/build/AN7581_MT7916/npu_rv32.bin "$PKG/src/en7581_npu_rv32.bin"
+          cp .clanker/ClankerNPU/build/AN7581_MT7916/npu_data.bin "$PKG/src/en7581_npu_data.bin"
+          ls -l "$PKG/src"
+
       - name: Configure Swrt
         run: |
           ./scripts/kconfig.pl + configs/an7581.config configs/release.config > .config
@@ -139,6 +169,8 @@ jobs:
           sed -i -e 's/^CONFIG_TARGET_ROOTFS_INITRAMFS=y/# CONFIG_TARGET_ROOTFS_INITRAMFS is not set/' .config
           # Drop UPnP IGD and PCP/NAT-PMP support and their dependencies.
           sed -i -E '/^CONFIG_PACKAGE_(luci-app-upnp|miniupnpd|miniupnpd-iptables|miniupnpd-nftables|libnatpmp|libminiupnpc|natpmpc|upnpd)=/d' .config
+          # Replace the stock AN7581 NPU firmware with the ClankerNPU MT7916 build.
+          sed -i '/^CONFIG_.*airoha-en7581-npu-firmware/d' .config
           cat >> .config <<'EOF'
           CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5585f-cu=y
           CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_fiberhome_hg5585f-cu=""
@@ -146,6 +178,7 @@ jobs:
           CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_znxt_zn504xg-d=""
           CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=y
           CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=""
+          CONFIG_PACKAGE_airoha-en7581-mt7916-npu-firmware=y
           EOF
           make defconfig
 
