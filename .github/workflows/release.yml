@@ -128,35 +128,99 @@ jobs:
             openssl ec -in private-key.pem -pubout -out public-key.pem
           fi
 
-      - name: Build ClankerNPU MT7916 firmware
+      - name: Apply vendor MT7916 NPU/WED stack
+        env:
+          QWE: https://raw.githubusercontent.com/qwe-qaq/ponwrt/9531b33695e4f5728bb8f4557244aac3221a676a
         run: |
           set -eu
-          # ClankerNPU is an open-source NPU firmware with MT7916 "kite"
-          # WiFi offload support; the stock AN7581 image is the MT7992
-          # (eagle) datapath and cannot offload this board's MT7916.
+          fetch() { curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$QWE/$1"; }
+
+          # The stock AN7581 firmware implements the MT7992 (eagle) datapath
+          # and cannot offload this board's MT7916. The vendor 98K MT7916
+          # build does RX offload; WED v1 handles the TX direction.
           sed -i 's/airoha-en7581-npu-firmware//g' target/linux/airoha/an7581/target.mk
 
-          TC="$PWD/.clanker/toolchain"
-          if [ ! -x "$TC/bin/riscv-none-elf-gcc" ]; then
-            curl -fsSL -o /tmp/xpack.tar.gz \
-              https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v14.2.0-3/xpack-riscv-none-elf-gcc-14.2.0-3-linux-x64.tar.gz
-            mkdir -p "$TC"
-            tar -xf /tmp/xpack.tar.gz -C "$TC" --strip-components=1
-          fi
-          export PATH="$TC/bin:$PATH"
+          # Vendor mt76 fork with MT7915 NPU/WED support, plus the patches
+          # wiring PPE, PCIe and the 98K firmware layout into the driver.
+          fetch package/kernel/mt76/Makefile package/kernel/mt76/Makefile
+          for p in \
+            130-mt76-ppe-check-wcid.patch \
+            131-mt76-npu-pcie-base.patch \
+            132-mt76-mt7915-npu-enable-param.patch \
+            133-mt76-mt7915-fix-npu-rx-init-order-and-hif1-ofs.patch \
+            134-mt76-mt7915-adapt-npu-rx-for-airoha-98k.patch; do
+            fetch "package/kernel/mt76/patches/$p" "package/kernel/mt76/patches/$p"
+          done
 
-          if [ ! -d .clanker/ClankerNPU/.git ]; then
-            git clone --depth 1 https://github.com/ClankerConstruction/ClankerNPU.git .clanker/ClankerNPU
-          fi
-          make -C .clanker/ClankerNPU \
-            CROSS=riscv-none-elf- SOC=AN7581 WIFI=MT7916 CLANKER=0 \
-            GITREV="$(git -C .clanker/ClankerNPU rev-parse --short HEAD)"
+          # SoC WED (TX dispatch) and NPU WLAN mailbox compatibility patches,
+          # authored against this exact 6.18.60 tree.
+          for p in \
+            990-01-net-ethernet-share-mtk-wed-ops-and-private-header.patch \
+            990-02-net-airoha-add-AN7581-WED-support.patch \
+            991-net-airoha-ppe-direct-cpu-programming-for-AN7581.patch \
+            992-net-airoha-wed-fix-6.18.60-adaptations.patch \
+            993-net-airoha-npu-wlan-offload-compat.patch \
+            994-net-airoha-npu-mt7916-98k-rx-compat.patch \
+            995-net-airoha-npu-fix-mailbox-doorbell-ordering.patch; do
+            fetch "target/linux/airoha/patches-6.18/$p" "target/linux/airoha/patches-6.18/$p"
+          done
+          printf '%s\n' \
+            'CONFIG_NET_AIROHA_SOC_WED=y' \
+            'CONFIG_NET_MEDIATEK_WED_COMMON=y' \
+            >> target/linux/airoha/an7581/config-6.18
 
           PKG=package/airoha-en7581-mt7916-npu-firmware
-          mkdir -p "$PKG/src"
-          cp .clanker/ClankerNPU/build/AN7581_MT7916/npu_rv32.bin "$PKG/src/en7581_npu_rv32.bin"
-          cp .clanker/ClankerNPU/build/AN7581_MT7916/npu_data.bin "$PKG/src/en7581_npu_data.bin"
-          ls -l "$PKG/src"
+          mkdir -p "$PKG/files"
+          fetch package/firmware/airoha-en7581-mt7916-npu-firmware/files/en7581_MT7916_npu_rv32.bin \
+            "$PKG/files/en7581_MT7916_npu_rv32.bin"
+          fetch package/firmware/airoha-en7581-mt7916-npu-firmware/files/en7581_MT7916_npu_data.bin \
+            "$PKG/files/en7581_MT7916_npu_data.bin"
+          ls -l "$PKG/files"
+
+          # MT7916 reserves 16 MiB pkt + 2 MiB BA instead of the stock
+          # MT7992 layout's 44 MiB pkt + 64 MiB tx-pkt + 2 MiB BA.
+          fetch target/linux/airoha/dts/an7581-npu-mt7916-wlan.dtsi \
+            target/linux/airoha/dts/an7581-npu-mt7916-wlan.dtsi
+
+          # WED nodes live in the SoC node, which has no label, so overlay it
+          # by path. Kept separate from an7581.dtsi so only this board opts in.
+          cat > target/linux/airoha/dts/an7581-wed.dtsi <<'EOF'
+          &{/soc} {
+            wed0: wed@1fa02000 {
+              compatible = "airoha,en7581-wed", "syscon";
+              reg = <0x0 0x1fa02000 0x0 0xb00>,
+                    <0x0 0x1fa06000 0x0 0x400>;
+              reg-names = "wed", "wdma";
+              interrupts = <GIC_SPI 67 IRQ_TYPE_LEVEL_HIGH>,
+                           <GIC_SPI 69 IRQ_TYPE_LEVEL_HIGH>,
+                           <GIC_SPI 70 IRQ_TYPE_LEVEL_HIGH>,
+                           <GIC_SPI 71 IRQ_TYPE_LEVEL_HIGH>;
+              interrupt-names = "wed", "wdma-port0",
+                                "wdma-port1", "wdma-woe";
+            };
+
+            wed1: wed@1fa03000 {
+              compatible = "airoha,en7581-wed", "syscon";
+              reg = <0x0 0x1fa03000 0x0 0xb00>,
+                    <0x0 0x1fa06400 0x0 0x400>;
+              reg-names = "wed", "wdma";
+              interrupts = <GIC_SPI 68 IRQ_TYPE_LEVEL_HIGH>,
+                           <GIC_SPI 72 IRQ_TYPE_LEVEL_HIGH>,
+                           <GIC_SPI 73 IRQ_TYPE_LEVEL_HIGH>,
+                           <GIC_SPI 74 IRQ_TYPE_LEVEL_HIGH>;
+              interrupt-names = "wed", "wdma-port0",
+                                "wdma-port1", "wdma-woe";
+            };
+          };
+
+          &eth {
+            airoha,wed = <&wed0>, <&wed1>;
+          };
+          EOF
+          grep -n 'wed@1fa' target/linux/airoha/dts/an7581-wed.dtsi
+          sed -i 's|#include "an7581-npu-wlan.dtsi"|#include "an7581-npu-mt7916-wlan.dtsi"\n#include "an7581-wed.dtsi"|' \
+            target/linux/airoha/dts/an7581-fiberhome-hg5585f-common.dtsi
+          grep -n '#include' target/linux/airoha/dts/an7581-fiberhome-hg5585f-common.dtsi
 
       - name: Configure Swrt
         run: |
@@ -169,7 +233,7 @@ jobs:
           sed -i -e 's/^CONFIG_TARGET_ROOTFS_INITRAMFS=y/# CONFIG_TARGET_ROOTFS_INITRAMFS is not set/' .config
           # Drop UPnP IGD and PCP/NAT-PMP support and their dependencies.
           sed -i -E '/^CONFIG_PACKAGE_(luci-app-upnp|miniupnpd|miniupnpd-iptables|miniupnpd-nftables|libnatpmp|libminiupnpc|natpmpc|upnpd)=/d' .config
-          # Replace the stock AN7581 NPU firmware with the ClankerNPU MT7916 build.
+          # Replace the stock AN7581 NPU firmware with the vendor MT7916 build.
           sed -i '/^CONFIG_.*airoha-en7581-npu-firmware/d' .config
           cat >> .config <<'EOF'
           CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5585f-cu=y
