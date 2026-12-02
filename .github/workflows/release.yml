@@ -155,6 +155,14 @@ jobs:
           # SoC WED (TX dispatch) and NPU WLAN mailbox compatibility patches,
           # authored against this exact 6.18.60 tree.
           for p in \
+            931-net-airoha-add-opt-in-PPE-binding-diagnostics.patch \
+            932-net-airoha-trace-PPE-rule-removal-and-idle-time.patch \
+            933-net-airoha-fttr-direction-admission.patch \
+            934-net-airoha-reject-ambiguous-fttr-bridge-aliases.patch \
+            935-net-netfilter-flowtable-support-8021ad-and-vlan-bridge.patch \
+            936-net-airoha-ppe-support-8021ad-and-fttr-vlan-bridge.patch \
+            937-net-airoha-drain-all-fttr-vlan-flow-paths.patch \
+            938-net-airoha-expose-ppe-flow-stats-capability.patch \
             990-01-net-ethernet-share-mtk-wed-ops-and-private-header.patch \
             990-02-net-airoha-add-AN7581-WED-support.patch \
             991-net-airoha-ppe-direct-cpu-programming-for-AN7581.patch \
@@ -249,6 +257,17 @@ jobs:
           echo "===== version and feed configuration ====="
           grep -E '^CONFIG_(IMAGEOPT|VERSIONOPT|VERSION_DIST|VERSION_REPO|FEED_)' .config || true
 
+      # Catch a rejected vendor patch before spending 45 minutes on the
+      # toolchain. prepare only unpacks the kernel and applies patches.
+      - name: Validate kernel patches
+        run: |
+          set -eu
+          if ! make target/linux/prepare V=s -j1 > /tmp/kprep.log 2>&1; then
+            tail -c 12000 /tmp/kprep.log
+            exit 1
+          fi
+          tail -n 20 /tmp/kprep.log
+
       - name: Download sources
         run: make download -j"$(nproc)"
 
@@ -260,6 +279,9 @@ jobs:
       - name: Diagnose libwebsockets failure
         if: failure()
         run: |
+          echo "===== target/linux compile log ====="
+          make target/linux/compile V=s -j1 > /tmp/tl.log 2>&1 || true
+          tail -c 12000 /tmp/tl.log
           make package/feeds/packages/libwebsockets/compile V=s -j1 > /tmp/lws.log 2>&1 || true
           tail -c 8000 /tmp/lws.log
           echo "===== NPU firmware package log ====="
