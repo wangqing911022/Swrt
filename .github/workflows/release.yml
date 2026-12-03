@@ -160,7 +160,7 @@ jobs:
           cat > package/kernel/mt76/patches/135-mt76-mt7915-keep-probe-on-npu-failure.patch <<'PATCH'
           --- a/mt7915/dma.c
           +++ b/mt7915/dma.c
-          @@ -457,11 +457,11 @@ int mt7915_dma_init(struct mt7915_dev *dev, struct mt7915_phy *phy2)
+          @@ -457,10 +457,11 @@ int mt7915_dma_init(struct mt7915_dev *dev, struct mt7915_phy *phy2)
            	ret = mt7915_npu_init(dev);
           -	if (ret == -EOPNOTSUPP) {
           -		/* NPU RX offload is optional: keep WED/probe working. */
@@ -326,6 +326,8 @@ jobs:
           tail -c 12000 /tmp/tl.log
           make package/feeds/packages/libwebsockets/compile V=s -j1 > /tmp/lws.log 2>&1 || true
           tail -c 8000 /tmp/lws.log
+          echo "===== mt76 compile log ====="
+          cat logs/package/kernel/mt76/compile.txt 2>/dev/null || true
           echo "===== NPU firmware package log ====="
           cat logs/package/airoha-en7581-mt7916-npu-firmware/compile.txt 2>/dev/null || true
           make package/airoha-en7581-mt7916-npu-firmware/compile V=s -j1 > /tmp/npu.log 2>&1 || true
