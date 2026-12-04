@@ -266,6 +266,32 @@ jobs:
           &eth {
             airoha,wed = <&wed0>, <&wed1>;
           };
+
+          /*
+           * The vendor layout over-reserves RAM for this board:
+           *  - npu-binary only holds the RV32 image (<= 2 MiB, the driver's
+           *    hard limit); the data blob goes to the NPU's internal SRAM,
+           *    so the stock 10 MiB is 8 MiB of dead weight.
+           *  - qdma0/qdma1 are HW forwarding buffer pools. The driver derives
+           *    the descriptor count from the region size (2 KiB / 1 KiB per
+           *    descriptor); upstream falls back to 2048 descriptors when no
+           *    region is given. 8 MiB + 4 MiB keeps 4096 descriptors each,
+           *    twice the upstream default, which is ample for 2.5G and frees
+           *    36 MiB that was previously invisible to the kernel.
+           * Keep npu-pkt at 16 MiB: only its base address is passed to the
+           * vendor firmware, which owns the internal layout.
+           */
+          &npu_binary {
+            reg = <0x0 0x84000000 0x0 0x200000>;
+          };
+
+          &qdma0_buf {
+            reg = <0x0 0x87000000 0x0 0x800000>;
+          };
+
+          &qdma1_buf {
+            reg = <0x0 0x89000000 0x0 0x400000>;
+          };
           EOF
           grep -n 'wed@1fa' target/linux/airoha/dts/an7581-wed.dtsi
           sed -i 's|#include "an7581-npu-wlan.dtsi"|#include "an7581-npu-mt7916-wlan.dtsi"\n#include "an7581-wed.dtsi"|' \
