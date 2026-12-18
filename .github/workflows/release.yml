@@ -210,6 +210,14 @@ jobs:
             'CONFIG_CMA_SIZE_MBYTES=0' \
             'CONFIG_CMA_SIZE_SEL_MBYTES=y' \
             'CONFIG_CMA_ALIGNMENT=8' \
+            '# CONFIG_CMA_DEBUGFS is not set' \
+            '# CONFIG_CMA_SYSFS is not set' \
+            '# CONFIG_DMA_PERNUMA_CMA is not set' \
+            '# CONFIG_DMABUF_HEAPS_CMA is not set' \
+            '# CONFIG_CMA_SIZE_SEL_PERCENTAGE is not set' \
+            '# CONFIG_CMA_SIZE_SEL_MIN is not set' \
+            '# CONFIG_CMA_SIZE_SEL_MAX is not set' \
+            '# CONFIG_DMA_NUMA_CMA is not set' \
             >> target/linux/airoha/an7581/config-6.18
 
           PKG=package/airoha-en7581-mt7916-npu-firmware
