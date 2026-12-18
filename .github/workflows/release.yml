@@ -325,35 +325,6 @@ jobs:
           print('an7581.dtsi: qdma CMA + 2 MiB npu-binary applied')
           PY
 
-          cat > target/linux/airoha/patches-6.18/997-net-airoha-qdma-hfwd-desc-from-dt.patch <<'PATCH'
-          --- a/drivers/net/ethernet/airoha/airoha_eth.c
-          +++ b/drivers/net/ethernet/airoha/airoha_eth.c
-          @@ -1062,10 +1062,22 @@ static int airoha_qdma_init_hfwd_queues(struct airoha_qdma *qdma)
-           static int airoha_qdma_init_hfwd_queues(struct airoha_qdma *qdma)
-           {
-           	int size, index, num_desc = HW_DSCP_NUM;
-           	struct airoha_eth *eth = qdma->eth;
-           	int id = qdma - &eth->qdma[0];
-           	u32 status, buf_size;
-           	dma_addr_t dma_addr;
-           	const char *name;
-           
-          +	if (!of_property_read_u32(eth->dev->of_node, "airoha,qdma-hfwd-desc",
-          +				  &buf_size)) {
-          +		switch (buf_size) {
-          +		case 2048:
-          +		case 4096:
-          +		case 8192:
-          +		case 16384:
-          +			num_desc = buf_size;
-          +			break;
-          +		}
-          +	}
-          +
-           	name = devm_kasprintf(eth->dev, GFP_KERNEL, "qdma%d-buf", id);
-          PATCH
-          grep -c '^+' target/linux/airoha/patches-6.18/997-net-airoha-qdma-hfwd-desc-from-dt.patch
-
       - name: Apply device defaults
         run: |
           set -eu
@@ -468,6 +439,29 @@ jobs:
             exit 1
           fi
           tail -n 20 /tmp/kprep.log
+
+      # Patch the unpacked kernel source directly so the change does not
+      # depend on volatile patch context in airoha_eth.c.
+      - name: Enable DT QDMA descriptor count
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import glob, re
+          paths = glob.glob('build_dir/target-*/linux-airoha_an7581/linux-*/drivers/net/ethernet/airoha/airoha_eth.c')
+          assert len(paths) == 1, paths
+          p = paths[0]
+          s = open(p).read()
+          m = re.search(r'static int airoha_qdma_init_hfwd_queues\(struct airoha_qdma \*qdma\)\n\{\n', s)
+          assert m, 'airoha_qdma_init_hfwd_queues not found'
+          start = m.end()
+          sub = s[start:start + 4000]
+          anchor = sub.index('name = devm_kasprintf')
+          read_block = "\tif (!of_property_read_u32(eth->dev->of_node, \"airoha,qdma-hfwd-desc\",\n\t\t\t\t  &dt_desc) &&\n\t    (dt_desc == 2048 || dt_desc == 4096 ||\n\t     dt_desc == 8192 || dt_desc == 16384))\n\t\tnum_desc = dt_desc;\n\n"
+          s = s[:start] + '\tu32 dt_desc;\n' + sub[:anchor] + read_block + sub[anchor:] + s[start + 4000:]
+          open(p, 'w').write(s)
+          print('patched', p)
+          PY
+          grep -n "airoha,qdma-hfwd-desc" build_dir/target-*/linux-airoha_an7581/linux-*/drivers/net/ethernet/airoha/airoha_eth.c
 
       - name: Download sources
         run: make download -j"$(nproc)"
