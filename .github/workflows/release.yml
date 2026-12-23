@@ -70,7 +70,7 @@ jobs:
             git clone --depth 1 "$1" "package/$2"
           }
           clone_plugin https://github.com/sirpdboy/luci-app-taskplan.git luci-app-taskplan
-          clone_plugin https://github.com/luanmuc/luci-app-airoha-npu.git luci-app-airoha-npu
+          clone_plugin https://github.com/Enceka/luci-app-airoha-npu.git luci-app-airoha-npu
 
       - name: Cache downloads
         uses: actions/cache@v4
