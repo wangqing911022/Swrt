@@ -24,3 +24,5 @@
 &xpon_mac {
 	nvmem-cells = <&pon_serial>;
 };
+
+&npu { status = "disabled"; };
