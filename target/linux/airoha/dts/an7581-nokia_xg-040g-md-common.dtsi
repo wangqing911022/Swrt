@@ -312,3 +312,5 @@
 		#trigger-source-cells = <0>;
 	};
 };
+
+&npu { status = "disabled"; };
