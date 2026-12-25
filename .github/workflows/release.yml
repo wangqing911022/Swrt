@@ -280,7 +280,10 @@ jobs:
           grep -n 'wed@1fa' target/linux/airoha/dts/an7581-wed.dtsi
           sed -i 's|#include "an7581-npu-wlan.dtsi"|#include "an7581-npu-mt7916-wlan.dtsi"\n#include "an7581-wed.dtsi"|' \
             target/linux/airoha/dts/an7581-fiberhome-hg5585f-common.dtsi
-          grep -n '#include' target/linux/airoha/dts/an7581-fiberhome-hg5585f-common.dtsi
+          sed -i 's|#include "an7581-znxt-zn50xg-d-common.dtsi"|#include "an7581-znxt-zn50xg-d-common.dtsi"\n#include "an7581-npu-mt7916-wlan.dtsi"|' \
+                      target/linux/airoha/dts/an7581-znxt-zn504xg-d.dts
+                    grep -n '#include' target/linux/airoha/dts/an7581-znxt-zn504xg-d.dts
+                    grep -n '#include' target/linux/airoha/dts/an7581-fiberhome-hg5585f-common.dtsi
 
           # The vendor QDMA layout reserves 32+16 MiB as no-map, invisible
           # to the kernel even though the driver only uses 4096 descriptors
