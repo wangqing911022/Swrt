@@ -418,6 +418,18 @@ jobs:
             feeds/packages/net/shadowsocks-rust/Makefile
           grep -n '^PKG_HASH' feeds/packages/net/shadowsocks-rust/Makefile
 
+          # 5. pbs05 pon-userspace packages still include the old Rust helper
+          #    path (feeds/packages/lang/rust/rust-package.mk), which the
+          #    packages feed moved to $(INCLUDE_DIR)/rust-package.mk, and
+          #    still build-depend on the removed rust/host package.
+          grep -rl 'feeds/packages/lang/rust/rust-package.mk' feeds/ | while read -r f; do
+            sed -i 's|\$(TOPDIR)/feeds/packages/lang/rust/rust-package.mk|$(INCLUDE_DIR)/rust-package.mk|' "$f"
+          done
+          grep -rl '^PKG_BUILD_DEPENDS:=rust/host$' feeds/ | while read -r f; do
+            sed -i '/^PKG_BUILD_DEPENDS:=rust\/host$/d' "$f"
+          done
+          grep -n 'rust-package.mk\|PKG_BUILD_DEPENDS' feeds/pon_userspace/airoha-ponctl/Makefile feeds/pon_userspace/airoha-pon-daemons/Makefile
+
       - name: Configure Swrt
         run: |
           ./scripts/kconfig.pl + configs/an7581.config configs/release.config > .config
