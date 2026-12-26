@@ -450,6 +450,8 @@ jobs:
           CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=y
           CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=""
           CONFIG_PACKAGE_airoha-en7581-mt7916-npu-firmware=y
+          CONFIG_RUST_TOOLCHAINOPTS=y
+          CONFIG_RUST_TOOLCHAIN_PREBUILT=y
           CONFIG_CCACHE=y
           EOF
           make defconfig
