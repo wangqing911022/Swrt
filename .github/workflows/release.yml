@@ -441,6 +441,16 @@ jobs:
           done
           grep -rn 'RUST_PKG_DEPENDS' feeds/pon_userspace/*/Makefile
 
+          # 7. pon-userspace Cargo packages ship no vendor tarball, while the
+          #    new shared-libstd Rust build passes --offline unless
+          #    PKG_SKIP_DOWNLOAD is set. airoha-pon-daemons then fails with
+          #    "no matching package named `cmac` found". Setting
+          #    PKG_SKIP_DOWNLOAD makes cargo fetch the locked crates online.
+          for f in feeds/pon_userspace/airoha-ponctl/Makefile feeds/pon_userspace/airoha-pon-daemons/Makefile; do
+            grep -q '^PKG_SKIP_DOWNLOAD' "$f" || sed -i '/^include \$(INCLUDE_DIR)\/package.mk/i PKG_SKIP_DOWNLOAD:=1' "$f"
+          done
+          grep -n '^PKG_SKIP_DOWNLOAD' feeds/pon_userspace/airoha-ponctl/Makefile feeds/pon_userspace/airoha-pon-daemons/Makefile
+
       - name: Configure Swrt
         run: |
           ./scripts/kconfig.pl + configs/an7581.config configs/release.config > .config
