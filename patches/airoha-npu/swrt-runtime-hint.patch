@@ -1,0 +1,12 @@
+diff --git a/htdocs/luci-static/resources/view/airoha_npu/status.js b/htdocs/luci-static/resources/view/airoha_npu/status.js
+--- a/htdocs/luci-static/resources/view/airoha_npu/status.js
++++ b/htdocs/luci-static/resources/view/airoha_npu/status.js
+@@ -2286,7 +2286,7 @@
+ 					]),
+ 					renderCpuReset(st),
+ 					E('p',{'id':'anpu-cpu-write-status','class':'anpu-muted'}, st.oc_active===true?_('PLL overclock is active. Reboot before changing CPU settings again.'):(!cpuWritable(st)?_('Standard CPU settings are read-only.') : '')),
+-					E('div', {'class':'anpu-muted','style':'font-size:11px;line-height:1.4'}, _('Governor and frequency limits are saved to /etc/config/cpufreq and re-applied at boot.')),
++					E('div', {'class':'anpu-muted','style':'font-size:11px;line-height:1.4'}, _('CPU frequency changes are runtime-only and reset on reboot.')),
+ 					renderOcControls(st)
+ 				]),
+ 
