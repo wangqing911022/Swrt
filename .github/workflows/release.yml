@@ -71,7 +71,35 @@ jobs:
             git clone --depth 1 "$1" "package/$2"
           }
           clone_plugin https://github.com/sirpdboy/luci-app-taskplan.git luci-app-taskplan
-          clone_plugin https://github.com/Enceka/luci-app-airoha-npu.git luci-app-airoha-npu
+
+      - name: Fetch pinned airoha-npu plugin
+        run: |
+          set -eu
+          NPU_DIR=package/luci-app-airoha-npu
+          NPU_COMMIT=6bfd3877bae156ce6376cedf307259eccd1693b2
+          NPU_SHA256=e5b61bbd5669113f064a370440ac591ee7bce75c08be0190972ef7b98fd77892
+          NPU_ARCHIVE="$RUNNER_TEMP/airoha-npu.tar.gz"
+          PATCH_DIR=patches/airoha-npu
+
+          curl -fsSL "https://codeload.github.com/Enceka/luci-app-airoha-npu/tar.gz/${NPU_COMMIT}" -o "${NPU_ARCHIVE}"
+          echo "${NPU_SHA256}  ${NPU_ARCHIVE}" | sha256sum -c -
+          rm -rf "${NPU_DIR}"
+          mkdir -p "${NPU_DIR}"
+          tar -xzf "${NPU_ARCHIVE}" -C "${NPU_DIR}" --strip-components=1
+          rm -rf "${NPU_DIR}/.github"
+
+          (cd "${NPU_DIR}" && patch -p1 --batch --forward --fuzz=0 < "${GITHUB_WORKSPACE}/${PATCH_DIR}/safe-controls.patch")
+          (cd "${NPU_DIR}" && patch -p1 --batch --forward --fuzz=0 < "${GITHUB_WORKSPACE}/${PATCH_DIR}/swrt-runtime-hint.patch")
+
+          # Runtime-only CPU controls: Swrt's emortal/cpufreq owns /etc/config/cpufreq.
+          rm -rf "${NPU_DIR}/root/etc"
+          cp "${PATCH_DIR}/zh_Hans.po" "${NPU_DIR}/po/zh_Hans/airoha-npu.po"
+
+          node --check "${NPU_DIR}/htdocs/luci-static/resources/view/airoha_npu/status.js"
+          sh -n "${NPU_DIR}/root/usr/libexec/rpcd/luci.airoha_npu"
+          node -e "for (const p of process.argv.slice(1)) JSON.parse(require('fs').readFileSync(p, 'utf8'))" \
+            "${NPU_DIR}/root/usr/share/rpcd/acl.d/luci-app-airoha-npu.json" \
+            "${NPU_DIR}/root/usr/share/luci/menu.d/luci-app-airoha-npu.json"
 
       - name: Cache downloads
         uses: actions/cache@v4
