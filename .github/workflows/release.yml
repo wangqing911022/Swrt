@@ -80,6 +80,9 @@ jobs:
           NPU_SHA256=e5b61bbd5669113f064a370440ac591ee7bce75c08be0190972ef7b98fd77892
           NPU_ARCHIVE="$RUNNER_TEMP/airoha-npu.tar.gz"
           PATCH_DIR=patches/airoha-npu
+          # Hardware & performance panel from Snowail graphite-pre-release.
+          SNOW_COMMIT=5f5472776d9876f9c32fee91b53e3d8865e7aa59
+          SNOW_DIR="$RUNNER_TEMP/snow-npu"
 
           curl -fsSL "https://codeload.github.com/Enceka/luci-app-airoha-npu/tar.gz/${NPU_COMMIT}" -o "${NPU_ARCHIVE}"
           echo "${NPU_SHA256}  ${NPU_ARCHIVE}" | sha256sum -c -
@@ -88,18 +91,60 @@ jobs:
           tar -xzf "${NPU_ARCHIVE}" -C "${NPU_DIR}" --strip-components=1
           rm -rf "${NPU_DIR}/.github"
 
+          mkdir -p "${SNOW_DIR}"
+          for f in advanced.sh stress.sh stress-integrate.py stress-view.js; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/Snowail/PonWrt-Firmware-with-Autoupdater/${SNOW_COMMIT}/tools/npu/${f}" \
+              -o "${SNOW_DIR}/${f}"
+          done
+
           (cd "${NPU_DIR}" && patch -p1 --batch --forward --fuzz=0 < "${GITHUB_WORKSPACE}/${PATCH_DIR}/safe-controls.patch")
-          (cd "${NPU_DIR}" && patch -p1 --batch --forward --fuzz=0 < "${GITHUB_WORKSPACE}/${PATCH_DIR}/swrt-runtime-hint.patch")
+          python3 - "${NPU_DIR}/root/usr/libexec/rpcd/luci.airoha_npu" "${SNOW_DIR}/advanced.sh" <<'PY'
+          import sys
+          rpc = open(sys.argv[1], 'rb').read()
+          adv = open(sys.argv[2], 'rb').read()
+          assert adv in rpc, 'advanced.sh fragment differs from safe-controls patch'
+          PY
+          # Add the bounded CPU correctness/temperature test and lightweight
+          # U-Boot profile trial from Snowail's hardware & performance panel.
+          python3 "${SNOW_DIR}/stress-integrate.py" "${NPU_DIR}"
 
           # Runtime-only CPU controls: Swrt's emortal/cpufreq owns /etc/config/cpufreq.
+          # Also label the page as Swrt's Hardware & Performance panel.
           rm -rf "${NPU_DIR}/root/etc"
           cp "${PATCH_DIR}/zh_Hans.po" "${NPU_DIR}/po/zh_Hans/airoha-npu.po"
+          python3 - "${NPU_DIR}" <<'PY'
+          import json, sys
+          from pathlib import Path
+          base = Path(sys.argv[1])
+          js = base / 'htdocs/luci-static/resources/view/airoha_npu/status.js'
+          s = js.read_text()
+          old_hint = 'Governor and frequency limits are saved to /etc/config/cpufreq and re-applied at boot.'
+          new_hint = 'CPU frequency changes are runtime-only and reset on reboot.'
+          assert old_hint in s, 'runtime hint anchor not found'
+          s = s.replace(old_hint, new_hint, 1)
+          old_title = "_('Airoha SoC Status')"
+          new_title = "_('Hardware & Performance')"
+          assert old_title in s, 'panel title anchor not found'
+          s = s.replace(old_title, new_title, 1)
+          js.write_text(s)
+          menu = base / 'root/usr/share/luci/menu.d/luci-app-airoha-npu.json'
+          d = json.loads(menu.read_text())
+          d['admin/status/npu']['title'] = 'Hardware & Performance'
+          menu.write_text(json.dumps(d, indent='\t', ensure_ascii=False) + '\n')
+          po = base / 'po/zh_Hans/airoha-npu.po'
+          t = po.read_text()
+          if 'msgid "Hardware & Performance"' not in t:
+              t += '\nmsgid "Hardware & Performance"\nmsgstr "硬件与性能"\n'
+          po.write_text(t)
+          PY
 
           node --check "${NPU_DIR}/htdocs/luci-static/resources/view/airoha_npu/status.js"
           sh -n "${NPU_DIR}/root/usr/libexec/rpcd/luci.airoha_npu"
           node -e "for (const p of process.argv.slice(1)) JSON.parse(require('fs').readFileSync(p, 'utf8'))" \
             "${NPU_DIR}/root/usr/share/rpcd/acl.d/luci-app-airoha-npu.json" \
             "${NPU_DIR}/root/usr/share/luci/menu.d/luci-app-airoha-npu.json"
+          grep -q 'getStressStatus' "${NPU_DIR}/root/usr/libexec/rpcd/luci.airoha_npu"
+          grep -q 'testOverclock' "${NPU_DIR}/root/usr/share/rpcd/acl.d/luci-app-airoha-npu.json"
 
       - name: Cache downloads
         uses: actions/cache@v4
