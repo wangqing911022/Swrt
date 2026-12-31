@@ -226,9 +226,13 @@ jobs:
           fetch() { curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$QWE/$1"; }
 
           # The stock AN7581 firmware implements the MT7992 (eagle) datapath
-          # and cannot offload this board's MT7916. The vendor 98K MT7916
-          # build does RX offload; WED v1 handles the TX direction.
-          sed -i 's/airoha-en7581-npu-firmware//g' target/linux/airoha/an7581/target.mk
+          # and cannot offload this board's MT7916, so HG5585F uses the vendor
+          # 98K MT7916 build via its DT firmware-name. Boards without a
+          # board-specific firmware-name (ZN504XG-D, Nokia) still need the
+          # stock firmware to bring the NPU up, so keep both packages in the
+          # image; their firmware files have distinct names, so drop the
+          # MT7916 package's CONFLICTS entry.
+          sed -i '/^  CONFLICTS:=/d' package/airoha-en7581-mt7916-npu-firmware/Makefile
 
           # Vendor mt76 fork with MT7915 NPU/WED support, plus the patches
           # wiring PPE, PCIe and the 98K firmware layout into the driver.
@@ -526,6 +530,17 @@ jobs:
           done
           grep -n 'CARGO_PKG_ARGS\|rust-package.mk' feeds/pon_userspace/airoha-ponctl/Makefile feeds/pon_userspace/airoha-pon-daemons/Makefile
 
+          # 8. The newer pbs05 DTS disables the NPU on boards without Wi-Fi
+          #    offload, so the Hardware & Performance card reports it as not
+          #    running. Snowail's graphite branch keeps the NPU enabled on
+          #    ZN504XG-D and Nokia XG-040G-MD; do the same so the NPU runs
+          #    with the stock firmware.
+          sed -i 's/&npu { status = "disabled"; };/&npu { status = "okay"; };/' \
+            target/linux/airoha/dts/an7581-znxt-zn504xg-d.dts \
+            target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi
+          grep -n '&npu' target/linux/airoha/dts/an7581-znxt-zn504xg-d.dts \
+            target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi
+
       - name: Configure Swrt
         run: |
           ./scripts/kconfig.pl + configs/an7581.config configs/release.config > .config
@@ -548,7 +563,8 @@ jobs:
           sed -i -e 's/^CONFIG_TARGET_ROOTFS_INITRAMFS=y/# CONFIG_TARGET_ROOTFS_INITRAMFS is not set/' .config
           # Drop UPnP IGD and PCP/NAT-PMP support and their dependencies.
           sed -i -E '/^CONFIG_PACKAGE_(luci-app-upnp|miniupnpd|miniupnpd-iptables|miniupnpd-nftables|libnatpmp|libminiupnpc|natpmpc|upnpd)=/d' .config
-          # Replace the stock AN7581 NPU firmware with the vendor MT7916 build.
+          # Install both NPU firmware sets: HG5585F picks the MT7916 build
+          # through DT firmware-name; ZN504XG-D/Nokia use the stock image.
           sed -i '/^CONFIG_.*airoha-en7581-npu-firmware/d' .config
           cat >> .config <<'EOF'
           CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5585f-cu=y
@@ -557,6 +573,7 @@ jobs:
           CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_znxt_zn504xg-d=""
           CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=y
           CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=""
+          CONFIG_PACKAGE_airoha-en7581-npu-firmware=y
           CONFIG_PACKAGE_airoha-en7581-mt7916-npu-firmware=y
           CONFIG_RUST_TOOLCHAINOPTS=y
           CONFIG_RUST_TOOLCHAIN_PREBUILT=y
