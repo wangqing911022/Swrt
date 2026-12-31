@@ -108,6 +108,44 @@ jobs:
           # U-Boot profile trial from Snowail's hardware & performance panel.
           python3 "${SNOW_DIR}/stress-integrate.py" "${NPU_DIR}"
 
+          # Snowail's whitelist only enables PLL overclock on Nokia boards.
+          # HG5585F-CU and ZN504XG-D are the same AN7581 with the same PLL
+          # register map, so allow them as well (still guarded by chip ID,
+          # temperature, stock frequency and readback checks).
+          python3 - "${NPU_DIR}/root/usr/libexec/rpcd/luci.airoha_npu" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          anchor = "\n".join([
+              " nokia,xg-040g-md-ubi)",
+              "  [ \"$compat\" = 'nokia,xg-040g-md-ubi",
+              "airoha,an7581",
+              "airoha,en7581' ] || return 1",
+              "  OC_SOC=en7581; OC_HIR=14; OC_MAGIC=18; OC_PCW=0x1fa202b4; OC_CHG=0x1fa202b8; OC_POS=0x1fa202b8; OC_SHIFT=4 ;;",
+              "",
+          ])
+          assert anchor in s, 'nokia oc_board anchor not found'
+          extra = "\n".join([
+              " fiberhome,hg5585f-cu)",
+              "  [ \"$compat\" = 'fiberhome,hg5585f-cu",
+              "airoha,an7581",
+              "airoha,en7581' ] || return 1",
+              "  OC_SOC=en7581; OC_HIR=14; OC_MAGIC=18; OC_PCW=0x1fa202b4; OC_CHG=0x1fa202b8; OC_POS=0x1fa202b8; OC_SHIFT=4 ;;",
+              " znxt,zn504xg-d)",
+              "  [ \"$compat\" = 'znxt,zn504xg-d",
+              "airoha,an7581",
+              "airoha,en7581' ] || return 1",
+              "  OC_SOC=en7581; OC_HIR=14; OC_MAGIC=18; OC_PCW=0x1fa202b4; OC_CHG=0x1fa202b8; OC_POS=0x1fa202b8; OC_SHIFT=4 ;;",
+              "",
+          ])
+          assert extra not in s
+          s = s.replace(anchor, anchor + extra, 1)
+          p.write_text(s)
+          print('overclock whitelist extended:', 'fiberhome,hg5585f-cu' in s and 'znxt,zn504xg-d' in s)
+          PY
+          sh -n "${NPU_DIR}/root/usr/libexec/rpcd/luci.airoha_npu"
+
           # Runtime-only CPU controls: Swrt's emortal/cpufreq owns /etc/config/cpufreq.
           # Also label the page as Swrt's Hardware & Performance panel.
           rm -rf "${NPU_DIR}/root/etc"
