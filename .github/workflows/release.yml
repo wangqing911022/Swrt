@@ -573,9 +573,21 @@ jobs:
           #    running. Snowail's graphite branch keeps the NPU enabled on
           #    ZN504XG-D and Nokia XG-040G-MD; do the same so the NPU runs
           #    with the stock firmware.
-          sed -i 's/&npu { status = "disabled"; };/&npu { status = "okay"; };/' \
-            target/linux/airoha/dts/an7581-znxt-zn504xg-d.dts \
-            target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi
+          python3 - <<'PY'
+          from pathlib import Path
+          files = [
+              'target/linux/airoha/dts/an7581-znxt-zn504xg-d.dts',
+              'target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi',
+          ]
+          old = '&npu { status = "disabled"; };'
+          new = '&npu { status = "okay"; };'
+          for f in files:
+              p = Path(f)
+              s = p.read_text()
+              assert old in s, f + ': disabled npu node not found'
+              p.write_text(s.replace(old, new, 1))
+          print('enabled NPU in', ', '.join(files))
+          PY
           grep -n '&npu' target/linux/airoha/dts/an7581-znxt-zn504xg-d.dts \
             target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi
 
